@@ -10,6 +10,7 @@ motor de IA que virá no Passo 2.
   <img alt="Express" src="https://img.shields.io/badge/Express-5-000000?style=flat-square&logo=express&logoColor=white" />
   <img alt="SQLite" src="https://img.shields.io/badge/SQLite-node%3Asqlite-003B57?style=flat-square&logo=sqlite&logoColor=white" />
   <img alt="Vitest" src="https://img.shields.io/badge/tests-16%20passing-34d399?style=flat-square" />
+  <img alt="CI" src="https://github.com/mattxcreativework/codexpandz/actions/workflows/ci.yml/badge.svg" />
   <img alt="Licença" src="https://img.shields.io/badge/license-MIT-8b5cf6?style=flat-square" />
 </p>
 
@@ -60,6 +61,23 @@ interface como “planejado”, e nada é simulado para parecer pronto.
 | Admin | Painel somente-leitura para o proprietário (`SUPER_ADMIN`), com contagem de projetos por usuário |
 | Segurança | Helmet/CSP, rate limit, CSRF double-submit, checagem de Origin, validação Zod e auditoria |
 | Docs | README, status, arquitetura, segurança, API, ADRs e trilha de estudo |
+
+## Interface
+
+Capturas reais da aplicação rodando localmente — sem mockups, sem telas
+fabricadas.
+
+| Entrada sem senha | Home com o copiloto reservado |
+|---|---|
+| ![Login por código de e-mail](./docs/screenshots/login.png) | ![Home do CodeXpandz](./docs/screenshots/home.png) |
+
+| Projetos do usuário | Detalhe com workspace reservado |
+|---|---|
+| ![Lista de projetos](./docs/screenshots/projects.png) | ![Detalhe do projeto](./docs/screenshots/project.png) |
+
+| Tema claro | Configurações e painel do proprietário |
+|---|---|
+| ![Home no tema claro](./docs/screenshots/home-light.png) | ![Configurações](./docs/screenshots/settings.png) |
 
 ## O que ainda não existe
 

@@ -8,7 +8,8 @@ import { ConsoleMailer } from './lib/mailer.js';
 import { enforceSingleSuperAdmin, promoteSuperAdmin } from './modules/users/service.js';
 
 function loadDotEnv(): void {
-  const envPath = fileURLToPath(new URL('../../../.env', import.meta.url));
+  // src/ and dist/ both live one level below the workspace root.
+  const envPath = fileURLToPath(new URL('../../.env', import.meta.url));
 
   try {
     process.loadEnvFile(envPath);

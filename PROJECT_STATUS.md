@@ -54,8 +54,10 @@
 
 - [x] TypeScript `strict` em ambos os pacotes.
 - [x] 16 testes de API (auth, projetos, segurança) com banco em memória.
+- [x] CI no GitHub Actions: typecheck, testes e build a cada push.
 - [x] `README.md`, `PROJECT_STATUS.md`, `ARCHITECTURE.md`, `SECURITY.md`.
 - [x] `docs/API.md`, `docs/DECISIONS.md` (10 ADRs), `docs/LEARNING.md`.
+- [x] Capturas reais da interface em `docs/screenshots/` (tema escuro e claro).
 
 ## O que NÃO foi feito (e por quê)
 
@@ -80,6 +82,14 @@ npm run typecheck   → server ✅  client ✅
 npm test            → 3 arquivos, 16 testes ✅
 npm run build       → client (303 kB / 93 kB gzip) ✅  server ✅
 ```
+
+Além disso, um **smoke test manual** com a aplicação rodando: login real por
+código (`owner@example.com`), sessão persistida, criação de projeto e captura
+das telas em `docs/screenshots/`.
+
+> Durante esse teste foi corrigido um bug real: o caminho do `.env` apontava um
+> nível acima da raiz do projeto (`../../.env` em vez de `../../../.env`), o que
+> impedia o servidor de iniciar fora dos testes.
 
 ### Cobertura dos testes
 
