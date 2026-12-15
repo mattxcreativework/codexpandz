@@ -30,7 +30,7 @@ export interface AppDependencies {
 
 export function createApp({ config, db, mailer }: AppDependencies): Express {
   const app = express();
-  const limiters = createRateLimiters();
+  const limiters = createRateLimiters(db, config);
 
   const clientDist = config.clientDistPath
     ? resolve(config.clientDistPath)

@@ -1,7 +1,7 @@
 import { mkdirSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
-import { schemaSql } from './schema.js';
+import { runMigrations } from './migrations/index.js';
 
 export type Database = DatabaseSync;
 export type SqlValue = string | number | null;
@@ -9,6 +9,9 @@ export type SqlValue = string | number | null;
 /**
  * Opens (and initializes) the SQLite database.
  * Uses Node's built-in `node:sqlite` — no native compilation, no external service.
+ *
+ * Schema changes go through numbered migrations. Existing Step 1 databases are
+ * baselined automatically, so upgrading never drops data.
  */
 export function createDatabase(databasePath: string): Database {
   const path = databasePath === ':memory:' ? ':memory:' : resolve(databasePath);
@@ -22,7 +25,8 @@ export function createDatabase(databasePath: string): Database {
   db.exec('PRAGMA synchronous = NORMAL;');
   db.exec('PRAGMA foreign_keys = ON;');
   db.exec('PRAGMA busy_timeout = 5000;');
-  db.exec(schemaSql);
+
+  runMigrations(db, { databasePath: path });
 
   return db;
 }
@@ -68,4 +72,13 @@ export function cleanupExpiredRecords(db: Database): void {
   const now = new Date().toISOString();
   execute(db, 'DELETE FROM sessions WHERE expires_at <= ?', now);
   execute(db, 'DELETE FROM login_codes WHERE expires_at <= ?', now);
+  execute(
+    db,
+    `UPDATE change_proposals
+        SET status = 'expired', decided_at = ?
+      WHERE status = 'pending' AND expires_at <= ?`,
+    now,
+    now
+  );
+  execute(db, 'DELETE FROM rate_limits WHERE reset_at <= ?', Date.now());
 }

@@ -4,7 +4,7 @@ import { createApp } from './app.js';
 import { loadConfig } from './config/env.js';
 import { cleanupExpiredRecords, createDatabase } from './db/database.js';
 import { logger } from './lib/logger.js';
-import { ConsoleMailer } from './lib/mailer.js';
+import { createMailer, type Mailer } from './lib/mailer.js';
 import { enforceSingleSuperAdmin, promoteSuperAdmin } from './modules/users/service.js';
 
 function loadDotEnv(): void {
@@ -22,15 +22,7 @@ function main(): void {
   loadDotEnv();
 
   const config = loadConfig();
-
-  if (config.isProduction) {
-    logger.error(
-      'Envio de e-mail real ainda não está configurado neste passo. ' +
-        'O servidor não inicia em produção para evitar códigos de acesso expostos em logs.'
-    );
-    process.exitCode = 1;
-    return;
-  }
+  const mailer: Mailer = createMailer(config);
 
   const databasePath =
     config.databasePath === ':memory:'
@@ -55,13 +47,16 @@ function main(): void {
   const app = createApp({
     config,
     db,
-    mailer: new ConsoleMailer()
+    mailer
   });
 
   const server = app.listen(config.port, () => {
     logger.info('CodeXpandz API iniciada', {
       url: `http://localhost:${config.port}`,
-      environment: config.nodeEnv
+      environment: config.nodeEnv,
+      mailTransport: config.mailTransport,
+      aiProvider: config.ai.provider,
+      aiModel: config.ai.model
     });
   });
 

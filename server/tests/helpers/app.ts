@@ -26,8 +26,8 @@ export interface TestContext {
   config: AppConfig;
 }
 
-export function buildTestContext(overrides: Partial<AppConfig> = {}): TestContext {
-  const config: AppConfig = {
+export function buildTestConfig(overrides: Partial<AppConfig> = {}): AppConfig {
+  return {
     nodeEnv: 'test',
     isProduction: false,
     port: 0,
@@ -39,8 +39,32 @@ export function buildTestContext(overrides: Partial<AppConfig> = {}): TestContex
     loginCodeTtlMinutes: 10,
     loginCodeResendSeconds: 0,
     trustProxy: false,
+    mailTransport: 'console',
+    smtp: null,
+    ai: {
+      provider: 'mock',
+      model: 'mock-local',
+      ollamaBaseUrl: 'http://127.0.0.1:11434',
+      openAiBaseUrl: 'http://127.0.0.1:8080/v1',
+      openAiApiKey: null,
+      requestTimeoutMs: 5000,
+      maxContextTokens: 2000,
+      maxOutputTokens: 400,
+      userDailyTokenLimit: 50000,
+      conversationTokenLimit: 20000,
+      maxMessageChars: 8000,
+      maxContextFiles: 4,
+      proposalTtlMinutes: 30,
+      inputCostPer1k: null,
+      outputCostPer1k: null,
+      chatRequestsPer15Min: 1000
+    },
     ...overrides
   };
+}
+
+export function buildTestContext(overrides: Partial<AppConfig> = {}): TestContext {
+  const config: AppConfig = buildTestConfig(overrides);
 
   const db = createDatabase(':memory:');
   const mailer = new MemoryMailer();
