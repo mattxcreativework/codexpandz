@@ -1,7 +1,9 @@
-import { Link } from 'react-router-dom';
+import { useEffect, useState, type FormEvent } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
 import { EmptyState } from '../components/EmptyState';
 import { ProjectCard } from '../components/ProjectCard';
 import {
+  AlertIcon,
   ArrowRightIcon,
   FolderIcon,
   PlusIcon,
@@ -10,14 +12,60 @@ import {
 } from '../components/icons';
 import { useAuth } from '../context/AuthContext';
 import { useProjects } from '../context/ProjectsContext';
+import { api, errorMessage } from '../lib/api';
 import { displayName, formatDate, greeting } from '../lib/format';
+import type { AiStatus } from '../types';
 
 export function HomePage() {
   const { user } = useAuth();
   const { projects, loading } = useProjects();
+  const navigate = useNavigate();
+
+  const [aiStatus, setAiStatus] = useState<AiStatus | null>(null);
+  const [prompt, setPrompt] = useState('');
+  const [sending, setSending] = useState(false);
+  const [aiError, setAiError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    api
+      .aiStatus()
+      .then((data) => {
+        if (!cancelled) setAiStatus(data);
+      })
+      .catch(() => {
+        if (!cancelled) setAiStatus(null);
+      });
+
+    return () => {
+      cancelled = true;
+    };
+  }, []);
 
   const firstName = displayName(user?.name ?? null, user?.email ?? '').split(' ')[0];
   const recent = projects.slice(0, 3);
+  const aiStopped = aiStatus?.emergency.enabled === false;
+
+  const handleQuickSend = async (event: FormEvent) => {
+    event.preventDefault();
+    const content = prompt.trim();
+    if (!content || sending || aiStopped) return;
+
+    setSending(true);
+    setAiError(null);
+
+    try {
+      const created = await api.createConversation({ projectId: null });
+      await api.sendMessage(created.conversation.id, { content });
+      setPrompt('');
+      navigate(`/chat/${created.conversation.id}`);
+    } catch (sendError) {
+      setAiError(errorMessage(sendError));
+    } finally {
+      setSending(false);
+    }
+  };
 
   return (
     <div className="page-inner">
@@ -28,38 +76,77 @@ export function HomePage() {
             {greeting()}, {firstName}
           </h1>
           <p className="page-subtitle">
-            Sua fundação está pronta. O assistente de IA chega no próximo passo.
+            Converse com a Xpandz AI ou continue de onde parou nos seus projetos.
           </p>
         </div>
       </header>
 
-      <section className="ai-card" aria-label="CodeXpandz AI">
+      <section className="ai-card" aria-label="Xpandz AI">
         <div className="ai-card-head">
           <span className="ai-badge-icon">
             <SparklesIcon width={20} height={20} />
           </span>
           <div>
-            <h2>CodeXpandz AI</h2>
-            <p>Seu futuro copiloto de desenvolvimento.</p>
+            <h2>Xpandz AI</h2>
+            <p>
+              {aiStatus
+                ? `${aiStatus.provider.id === 'mock' ? 'Modo demonstração local' : aiStatus.provider.id} · ${aiStatus.provider.model}`
+                : 'Verificando provedor…'}
+            </p>
           </div>
-          <span className="badge badge-soon">Em breve</span>
+          {aiStatus ? (
+            <span className={`badge ${aiStopped ? 'badge-danger' : 'badge-ok'}`}>
+              {aiStopped ? 'Interrompida' : 'Disponível'}
+            </span>
+          ) : (
+            <span className="badge">Offline</span>
+          )}
         </div>
 
-        <div className="ai-composer" aria-disabled="true">
-          <span className="ai-placeholder">Descreva o que você quer construir…</span>
-          <button
-            type="button"
-            className="btn btn-primary btn-sm"
-            disabled
-            title="Disponível no Passo 2"
-          >
-            Enviar
-          </button>
-        </div>
+        {aiStopped ? (
+          <div className="chat-alert chat-alert-danger" role="alert">
+            <AlertIcon width={16} height={16} />
+            <div>
+              <strong>A IA está interrompida pelo administrador.</strong>
+              <span>
+                {aiStatus?.emergency.reason ||
+                  'Novas mensagens estão bloqueadas no servidor.'}
+              </span>
+            </div>
+          </div>
+        ) : (
+          <form className="ai-composer" onSubmit={handleQuickSend}>
+            <input
+              className="ai-quick-input"
+              value={prompt}
+              onChange={(event) => setPrompt(event.target.value)}
+              placeholder="Descreva o que você quer construir…"
+              maxLength={aiStatus?.limits.maxMessageChars ?? 8000}
+              disabled={sending}
+              aria-label="Mensagem para a Xpandz AI"
+            />
+            <button
+              type="submit"
+              className="btn btn-primary btn-sm"
+              disabled={sending || !prompt.trim()}
+            >
+              {sending ? 'Enviando…' : 'Enviar'}
+            </button>
+          </form>
+        )}
+
+        {aiError && (
+          <p className="form-error" role="alert">
+            {aiError}
+          </p>
+        )}
 
         <p className="ai-note">
-          O motor de IA será integrado no Passo 2. Esta área já está reservada na
-          arquitetura.
+          A IA nunca altera arquivos sozinha: cada mudança vira uma proposta que
+          você revisa e aprova.{' '}
+          <Link to="/chat" className="inline-link">
+            Abrir chat completo
+          </Link>
         </p>
       </section>
 

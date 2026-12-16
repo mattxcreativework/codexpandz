@@ -10,6 +10,7 @@ import {
   PlusIcon,
   SettingsIcon,
   ShieldIcon,
+  SparklesIcon,
   SunIcon
 } from './icons';
 
@@ -57,6 +58,10 @@ export function Sidebar({ onNavigate }: SidebarProps) {
         <NavLink to="/projects" className={navClass} onClick={onNavigate}>
           <FolderIcon />
           Projetos
+        </NavLink>
+        <NavLink to="/chat" className={navClass} onClick={onNavigate}>
+          <SparklesIcon />
+          Xpandz AI
         </NavLink>
         <NavLink to="/settings" className={navClass} onClick={onNavigate}>
           <SettingsIcon />

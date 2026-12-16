@@ -6,11 +6,19 @@ interface ModalProps {
   open: boolean;
   title: string;
   description?: string;
+  wide?: boolean;
   onClose: () => void;
   children: ReactNode;
 }
 
-export function Modal({ open, title, description, onClose, children }: ModalProps) {
+export function Modal({
+  open,
+  title,
+  description,
+  wide = false,
+  onClose,
+  children
+}: ModalProps) {
   useEffect(() => {
     if (!open) return;
 
@@ -37,7 +45,12 @@ export function Modal({ open, title, description, onClose, children }: ModalProp
         if (event.target === event.currentTarget) onClose();
       }}
     >
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div
+        className={`modal${wide ? ' modal-wide' : ''}`}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="modal-title"
+      >
         <div className="modal-head">
           <div>
             <h2 id="modal-title">{title}</h2>

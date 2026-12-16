@@ -123,3 +123,73 @@ primeira tarefa de deploy é integrar um provedor gratuito (ex.: SMTP próprio).
 
 **Consequências:** produto honesto e base pronta; a integração de IA terá
 contratos próprios (streaming, contexto, tokens) no Passo 2.
+
+---
+
+## ADR-011 — Provedores de IA plugáveis com `mock` explícito
+
+**Contexto:** custo zero e nenhuma dependência obrigatória de serviço pago, sem
+fingir IA real em demonstração.
+
+**Decisão:** interface `AiProvider` com `mock`, `ollama` (local) e
+`openai-compatible`. `mock` é o padrão em dev, diz que é mock e é rejeitado no
+boot em produção. Chaves ficam apenas no servidor.
+
+**Consequências:** testes rodam sem rede; o usuário escolhe um modelo real local
+(Ollama) ou compatível. Streaming ainda não faz parte do contrato implementado.
+
+---
+
+## ADR-012 — IA só propõe; escrita exige aprovação humana
+
+**Contexto:** dar escrita direta ao modelo tornaria prompt injection uma falha
+catastrófica.
+
+**Decisão:** o modelo emite um bloco `xpandz-proposal` com `create/update/delete`.
+O backend valida schema fechado, caminho, permissão, existência e hash; o usuário
+aprova; só então uma transação grava arquivo + revisão.
+
+**Consequências:** uma camada extra de UX e estado, mas a única transição de
+texto para escrita passa por sessão humana e hash. A IA não tem ferramenta de
+escrita, comando ou execução.
+
+---
+
+## ADR-013 — Workspace virtual em SQLite, não filesystem
+
+**Contexto:** escrever arquivos reais do host exigiria sandbox, permissões e
+abriria path traversal.
+
+**Decisão:** arquivos do projeto vivem em `project_files`, com revisões em
+`project_file_revisions`; caminhos são relativos e validados.
+
+**Consequências:** isolamento forte e deploy simples; não edita o repositório
+hospedeiro. Integração com filesystem real fica para o Passo 3, junto do sandbox.
+
+---
+
+## ADR-014 — Aprovação amarrada ao hash das operações
+
+**Contexto:** entre revisar e clicar, o conteúdo ou o arquivo pode mudar; um
+cliente malicioso pode tentar aprovar outra coisa.
+
+**Decisão:** `operationsHash = sha256(canonical(operations))` é exibido e exigido
+na aprovação; hashes base detectam arquivo obsoleto; operações sensíveis exigem a
+frase `APROVAR-XXXXXXXX` derivada do hash.
+
+**Consequências:** aprovação não pode ser forjada nem reaproveitada; propostas
+expiram e não podem ser reaplicadas. Custo pequeno de UX em troca de integridade.
+
+---
+
+## ADR-015 — Limites e emergência no backend, persistidos no banco
+
+**Contexto:** orçamento de tokens e parada de emergência não podem depender da UI
+nem de memória do processo.
+
+**Decisão:** limites por usuário/conversa/mensagem/contexto checados antes da
+chamada; estado de emergência em `app_settings`; `AbortController` por operação;
+auditoria append-only por trigger.
+
+**Consequências:** múltiplos processos no mesmo SQLite compartilham limites e
+parada; multi-host exige store externo. A retomada é sempre explícita e auditada.

@@ -1,4 +1,21 @@
-import type { AdminUser, Project, ProjectInput, User } from '../types';
+import type {
+  AdminUser,
+  AiAuditEntry,
+  AiConversation,
+  AiConversationDetail,
+  AiOperation,
+  AiProposal,
+  AiSendResult,
+  AiStatus,
+  FileRevision,
+  Project,
+  ProjectFile,
+  ProjectFileSummary,
+  ProjectInput,
+  ProposalStatus,
+  ProposalSummary,
+  User
+} from '../types';
 
 export class ApiError extends Error {
   readonly status: number;
@@ -128,7 +145,146 @@ export const api = {
       method: 'DELETE'
     }),
 
-  listUsers: () => request<{ users: AdminUser[] }>('/admin/users')
+  listUsers: () => request<{ users: AdminUser[] }>('/admin/users'),
+
+  // ── Xpandz AI ────────────────────────────────────────────
+
+  aiStatus: () => request<AiStatus>('/ai/status'),
+
+  listConversations: (projectId?: string) =>
+    request<{ conversations: AiConversation[] }>(
+      `/ai/conversations${projectId ? `?projectId=${encodeURIComponent(projectId)}` : ''}`
+    ),
+
+  createConversation: (input: { title?: string; projectId?: string | null }) =>
+    request<{ conversation: AiConversation }>('/ai/conversations', {
+      method: 'POST',
+      body: JSON.stringify(input)
+    }),
+
+  getConversation: (conversationId: string) =>
+    request<AiConversationDetail>(
+      `/ai/conversations/${encodeURIComponent(conversationId)}`
+    ),
+
+  renameConversation: (conversationId: string, title: string) =>
+    request<{ conversation: AiConversation }>(
+      `/ai/conversations/${encodeURIComponent(conversationId)}`,
+      { method: 'PATCH', body: JSON.stringify({ title }) }
+    ),
+
+  deleteConversation: (conversationId: string) =>
+    request<void>(`/ai/conversations/${encodeURIComponent(conversationId)}`, {
+      method: 'DELETE'
+    }),
+
+  sendMessage: (
+    conversationId: string,
+    input: { content: string; projectId?: string; selectedFileIds?: string[] }
+  ) =>
+    request<AiSendResult>(
+      `/ai/conversations/${encodeURIComponent(conversationId)}/messages`,
+      { method: 'POST', body: JSON.stringify(input) }
+    ),
+
+  listProposals: (options: { projectId?: string; status?: ProposalStatus } = {}) => {
+    const params = new URLSearchParams();
+    if (options.projectId) params.set('projectId', options.projectId);
+    if (options.status) params.set('status', options.status);
+    const query = params.toString();
+    return request<{ proposals: ProposalSummary[] }>(
+      `/ai/proposals${query ? `?${query}` : ''}`
+    );
+  },
+
+  getProposal: (proposalId: string) =>
+    request<{ proposal: AiProposal }>(
+      `/ai/proposals/${encodeURIComponent(proposalId)}`
+    ),
+
+  approveProposal: (
+    proposalId: string,
+    input: { operationsHash: string; confirmation?: string }
+  ) =>
+    request<{
+      proposal: AiProposal;
+      filesChanged: string[];
+      tests: { status: string; reason: string };
+    }>(`/ai/proposals/${encodeURIComponent(proposalId)}/approve`, {
+      method: 'POST',
+      body: JSON.stringify(input)
+    }),
+
+  rejectProposal: (proposalId: string) =>
+    request<{ proposal: AiProposal }>(
+      `/ai/proposals/${encodeURIComponent(proposalId)}/reject`,
+      { method: 'POST', body: JSON.stringify({}) }
+    ),
+
+  listFiles: (projectId: string) =>
+    request<{ files: ProjectFileSummary[] }>(
+      `/projects/${encodeURIComponent(projectId)}/files`
+    ),
+
+  getFile: (projectId: string, fileId: string) =>
+    request<{ file: ProjectFile }>(
+      `/projects/${encodeURIComponent(projectId)}/files/${encodeURIComponent(fileId)}`
+    ),
+
+  createFile: (projectId: string, input: { path: string; content: string }) =>
+    request<{ file: ProjectFile }>(
+      `/projects/${encodeURIComponent(projectId)}/files`,
+      { method: 'POST', body: JSON.stringify(input) }
+    ),
+
+  updateFile: (projectId: string, fileId: string, content: string) =>
+    request<{ file: ProjectFile }>(
+      `/projects/${encodeURIComponent(projectId)}/files/${encodeURIComponent(fileId)}`,
+      { method: 'PATCH', body: JSON.stringify({ content }) }
+    ),
+
+  deleteFile: (projectId: string, fileId: string) =>
+    request<void>(
+      `/projects/${encodeURIComponent(projectId)}/files/${encodeURIComponent(fileId)}`,
+      { method: 'DELETE' }
+    ),
+
+  listRevisions: (projectId: string, fileId: string) =>
+    request<{ revisions: FileRevision[] }>(
+      `/projects/${encodeURIComponent(projectId)}/files/${encodeURIComponent(fileId)}/revisions`
+    ),
+
+  adminAiStatus: () =>
+    request<
+      AiStatus & {
+        providerConfig: {
+          id: string;
+          model: string;
+          timeoutMs: number;
+          hasApiKey: boolean;
+        };
+      }
+    >('/admin/ai/status'),
+
+  stopAi: (reason: string) =>
+    request<{ emergency: AiStatus['emergency'] & { abortedOperations: number } }>(
+      '/admin/ai/stop',
+      { method: 'POST', body: JSON.stringify({ reason }) }
+    ),
+
+  resumeAi: () =>
+    request<{ emergency: AiStatus['emergency'] }>('/admin/ai/resume', {
+      method: 'POST',
+      body: JSON.stringify({})
+    }),
+
+  listAiOperations: (status?: string) =>
+    request<{ operations: AiOperation[] }>(
+      `/admin/ai/operations${status ? `?status=${encodeURIComponent(status)}` : ''}`
+    ),
+
+  listAiAudit: (limit = 50) =>
+    request<{ audit: AiAuditEntry[] }>(`/admin/ai/audit?limit=${limit}`)
 };
 
 export function errorMessage(error: unknown): string {

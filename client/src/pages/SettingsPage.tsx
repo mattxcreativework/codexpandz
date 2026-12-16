@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AdminAiPanel } from '../components/AdminAiPanel';
 import { Avatar } from '../components/Avatar';
 import { LogOutIcon, ShieldIcon } from '../components/icons';
 import { useAuth } from '../context/AuthContext';
@@ -245,6 +246,8 @@ export function SettingsPage() {
           </p>
         </section>
       )}
+
+      {user.role === 'SUPER_ADMIN' && <AdminAiPanel />}
     </div>
   );
 }

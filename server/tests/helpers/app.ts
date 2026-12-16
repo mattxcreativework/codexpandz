@@ -1,5 +1,7 @@
 import type { Express } from 'express';
 import request from 'supertest';
+import { createAiEngine } from '../../src/ai/engine.js';
+import type { AiProvider } from '../../src/ai/types.js';
 import { createApp } from '../../src/app.js';
 import type { AppConfig } from '../../src/config/env.js';
 import { createDatabase, type Database } from '../../src/db/database.js';
@@ -63,7 +65,10 @@ export function buildTestConfig(overrides: Partial<AppConfig> = {}): AppConfig {
   };
 }
 
-export function buildTestContext(overrides: Partial<AppConfig> = {}): TestContext {
+export function buildTestContext(
+  overrides: Partial<AppConfig> = {},
+  dependencies: { provider?: AiProvider } = {}
+): TestContext {
   const config: AppConfig = buildTestConfig(overrides);
 
   const db = createDatabase(':memory:');
@@ -71,7 +76,11 @@ export function buildTestContext(overrides: Partial<AppConfig> = {}): TestContex
 
   promoteSuperAdmin(db, config.superAdminEmail);
 
-  const app = createApp({ config, db, mailer });
+  const ai = dependencies.provider
+    ? createAiEngine({ db, config, provider: dependencies.provider })
+    : undefined;
+
+  const app = createApp({ config, db, mailer, ai });
 
   return { app, db, mailer, config };
 }

@@ -1,16 +1,17 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ChatPanel } from '../components/ChatPanel';
 import { ConfirmDialog } from '../components/ConfirmDialog';
 import { EmptyState } from '../components/EmptyState';
+import { FileWorkspace } from '../components/FileWorkspace';
 import { ProjectFormModal } from '../components/ProjectFormModal';
+import { ProposalsPanel } from '../components/ProposalsPanel';
 import {
   ArrowRightIcon,
   CodeIcon,
-  EyeIcon,
   FolderIcon,
-  LayersIcon,
-  LockIcon,
   PencilIcon,
+  ShieldIcon,
   SparklesIcon,
   TrashIcon
 } from '../components/icons';
@@ -20,27 +21,12 @@ import { ApiError, api, errorMessage } from '../lib/api';
 import { formatDate } from '../lib/format';
 import type { Project, ProjectInput } from '../types';
 
-const UPCOMING_FEATURES = [
-  {
-    icon: <CodeIcon />,
-    title: 'Code Builder',
-    text: 'Criação e edição de código com assistência de IA.'
-  },
-  {
-    icon: <EyeIcon />,
-    title: 'Live Preview',
-    text: 'Visualização do projeto em tempo real.'
-  },
-  {
-    icon: <LayersIcon />,
-    title: 'Smart Context',
-    text: 'Compreensão do contexto completo do projeto.'
-  },
-  {
-    icon: <SparklesIcon />,
-    title: 'XpandzCopilot',
-    text: 'Copiloto de programação integrado ao fluxo.'
-  }
+type WorkspaceTab = 'chat' | 'files' | 'proposals';
+
+const TABS: Array<{ id: WorkspaceTab; label: string; icon: ReactNode }> = [
+  { id: 'chat', label: 'Xpandz AI', icon: <SparklesIcon width={15} height={15} /> },
+  { id: 'files', label: 'Arquivos', icon: <CodeIcon width={15} height={15} /> },
+  { id: 'proposals', label: 'Propostas', icon: <ShieldIcon width={15} height={15} /> }
 ];
 
 export function ProjectPage() {
@@ -55,6 +41,9 @@ export function ProjectPage() {
   const [editing, setEditing] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [removing, setRemoving] = useState(false);
+  const [tab, setTab] = useState<WorkspaceTab>('chat');
+  const [proposalRefresh, setProposalRefresh] = useState(0);
+  const [pendingProposals, setPendingProposals] = useState(0);
 
   useEffect(() => {
     if (!projectId) return;
@@ -84,6 +73,19 @@ export function ProjectPage() {
       cancelled = true;
     };
   }, [projectId]);
+
+  const loadPendingProposals = useCallback(() => {
+    if (!projectId) return;
+
+    api
+      .listProposals({ projectId, status: 'pending' })
+      .then((data) => setPendingProposals(data.proposals.length))
+      .catch(() => undefined);
+  }, [projectId]);
+
+  useEffect(() => {
+    loadPendingProposals();
+  }, [loadPendingProposals, proposalRefresh]);
 
   if (loading) {
     return (
@@ -136,6 +138,10 @@ export function ProjectPage() {
 
   const current = project;
 
+  const handleProposalHandled = () => {
+    setProposalRefresh((value) => value + 1);
+  };
+
   return (
     <div className="page-inner">
       <Link to="/projects" className="back-link">
@@ -182,45 +188,81 @@ export function ProjectPage() {
       <section className="workspace">
         <div className="workspace-head">
           <div>
-            <h2>Workspace</h2>
+            <h2>Workspace do projeto</h2>
             <p>
-              O editor e as ferramentas de IA serão conectados nas próximas etapas.
+              Converse com a Xpandz AI, edite arquivos e aprove cada mudança antes
+              de ela ser aplicada.
             </p>
           </div>
-          <span className="badge">Passo 1</span>
+          <span className="badge badge-admin">Passo 2</span>
         </div>
 
-        <div className="workspace-placeholder">
-          <span className="workspace-lock">
-            <LockIcon width={20} height={20} />
-          </span>
-          <p>Área reservada para o ambiente de desenvolvimento.</p>
-          <span className="workspace-note">
-            Nada aqui é funcional ainda — sem simulações.
-          </span>
-        </div>
-      </section>
-
-      <section>
-        <div className="section-head">
-          <h2>Próximas capacidades</h2>
-          <span className="section-note">Planejadas para as próximas etapas</span>
-        </div>
-
-        <div className="feature-grid">
-          {UPCOMING_FEATURES.map((feature) => (
-            <div key={feature.title} className="feature-card">
-              <span className="feature-icon">{feature.icon}</span>
-              <div>
-                <div className="feature-title-row">
-                  <strong>{feature.title}</strong>
-                  <span className="badge badge-soon">Planejado</span>
-                </div>
-                <p>{feature.text}</p>
-              </div>
-            </div>
+        <div className="tab-bar" role="tablist" aria-label="Áreas do workspace">
+          {TABS.map((entry) => (
+            <button
+              key={entry.id}
+              type="button"
+              role="tab"
+              aria-selected={tab === entry.id}
+              className={`tab-btn${tab === entry.id ? ' is-active' : ''}`}
+              onClick={() => setTab(entry.id)}
+            >
+              {entry.icon}
+              {entry.label}
+              {entry.id === 'proposals' && pendingProposals > 0 && (
+                <span className="tab-count">{pendingProposals}</span>
+              )}
+            </button>
           ))}
         </div>
+
+        {tab === 'chat' && (
+          <ChatPanel
+            projectId={current.id}
+            onProposalHandled={handleProposalHandled}
+          />
+        )}
+
+        {tab === 'files' && <FileWorkspace projectId={current.id} />}
+
+        {tab === 'proposals' && (
+          <ProposalsPanel
+            projectId={current.id}
+            refreshKey={proposalRefresh}
+            onChanged={loadPendingProposals}
+          />
+        )}
+      </section>
+
+      <section className="safety-card">
+        <div className="safety-card-head">
+          <span className="feature-icon">
+            <ShieldIcon width={18} height={18} />
+          </span>
+          <div>
+            <h2>Controle humano em primeiro lugar</h2>
+            <p>A IA propõe; o backend valida; você decide.</p>
+          </div>
+        </div>
+        <ol className="safety-steps">
+          <li>
+            <strong>1. Proposta</strong>
+            <span>A IA só escreve em um bloco de proposta revisável.</span>
+          </li>
+          <li>
+            <strong>2. Validação</strong>
+            <span>
+              Caminhos, permissões e arquivos atuais são checados no servidor.
+            </span>
+          </li>
+          <li>
+            <strong>3. Aprovação</strong>
+            <span>
+              Nada é gravado sem o seu clique — operações destrutivas pedem frase
+              extra.
+            </span>
+          </li>
+        </ol>
       </section>
 
       <ProjectFormModal
@@ -234,7 +276,7 @@ export function ProjectPage() {
       <ConfirmDialog
         open={deleting}
         title="Excluir projeto"
-        message={`Tem certeza que deseja excluir “${current.name}”? Esta ação não pode ser desfeita.`}
+        message={`Tem certeza que deseja excluir “${current.name}”? Arquivos, conversas e propostas deste projeto também serão removidos.`}
         busy={removing}
         onCancel={() => setDeleting(false)}
         onConfirm={handleDelete}

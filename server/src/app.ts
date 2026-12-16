@@ -9,6 +9,10 @@ import express, {
 } from 'express';
 import cookieParser from 'cookie-parser';
 import helmet from 'helmet';
+import { adminAiRouter } from './ai/admin-routes.js';
+import { createAiEngine, type AiEngine } from './ai/engine.js';
+import { projectFilesRouter } from './ai/files-routes.js';
+import { aiRouter } from './ai/routes.js';
 import type { AppConfig } from './config/env.js';
 import type { Database } from './db/database.js';
 import type { Mailer } from './lib/mailer.js';
@@ -26,11 +30,13 @@ export interface AppDependencies {
   config: AppConfig;
   db: Database;
   mailer: Mailer;
+  ai?: AiEngine;
 }
 
-export function createApp({ config, db, mailer }: AppDependencies): Express {
+export function createApp({ config, db, mailer, ai: providedAi }: AppDependencies): Express {
   const app = express();
   const limiters = createRateLimiters(db, config);
+  const ai = providedAi ?? createAiEngine({ db, config });
 
   const clientDist = config.clientDistPath
     ? resolve(config.clientDistPath)
@@ -83,6 +89,9 @@ export function createApp({ config, db, mailer }: AppDependencies): Express {
 
   api.use('/auth', authRouter({ db, config, mailer, limiters }));
   api.use('/users', usersRouter(db));
+  api.use('/ai', aiRouter({ db, config, ai, limiters }));
+  api.use('/projects/:projectId/files', projectFilesRouter(db));
+  api.use('/admin/ai', adminAiRouter(db, config, ai));
   api.use('/admin', adminRouter(db));
   api.use('/projects', projectsRouter(db));
 

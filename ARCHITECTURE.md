@@ -1,29 +1,32 @@
 # CodeXpandz — Architecture
 
-Documento técnico do Passo 1. Explica **como** o sistema é montado, por que as
-fronteiras existem e onde o motor de IA vai encaixar.
+Documento técnico do sistema. Explica **como** o CodeXpandz é montado, por que as
+fronteiras existem e onde o motor de IA encaixa. O detalhe do motor está em
+[`AI_ARCHITECTURE.md`](./AI_ARCHITECTURE.md).
 
 ---
 
 ## 1. Visão geral
 
 ```
-┌──────────────────────────────┐
-│  Browser (SPA React 19)      │
-│  Vite · React Router · CSS   │
-└──────────────┬───────────────┘
+┌──────────────────────────────────────────────────────────────┐
+│  Browser (SPA React 19)                                      │
+│  Vite · React Router · CSS tokens                            │
+│  Login · Home · Projetos · Chat · Workspace · Configurações  │
+└──────────────┬───────────────────────────────────────────────┘
                │ HTTP/JSON + cookies
                │ (dev: proxy Vite → :4000)
-┌──────────────▼───────────────┐
-│  Express 5 API               │
-│  middleware → módulos        │
-│  Zod · Helmet · rate limit   │
-└──────┬───────────────┬───────┘
-       │               │
-┌──────▼──────┐  ┌─────▼──────────────┐
-│  SQLite     │  │  Mailer (interface) │
-│  node:sqlite│  │  ConsoleMailer      │
-└─────────────┘  └────────────────────┘
+┌──────────────▼───────────────────────────────────────────────┐
+│  Express 5 API                                                │
+│  middleware → módulos → motor de IA                           │
+│  Zod · Helmet · rate limit · CSRF · audit                     │
+└──────┬───────────────┬───────────────────────┬───────────────┘
+       │               │                       │
+┌──────▼──────┐  ┌─────▼──────────────┐  ┌─────▼──────────────┐
+│  SQLite     │  │  Mailer (interface) │  │  AI provider       │
+│  node:sqlite│  │  console · SMTP     │  │  mock · ollama ·   │
+│  migrações  │  │                     │  │  openai-compatible │
+└─────────────┘  └─────────────────────┘  └────────────────────┘
 ```
 
 Três princípios guiam a estrutura:
@@ -32,8 +35,8 @@ Três princípios guiam a estrutura:
    reflete o que o servidor responde.
 2. **Camadas nomeadas por responsabilidade.** Rotas cuidam de HTTP, services
    cuidam de regra de negócio, `db/` cuida de SQL.
-3. **Trocas previsíveis.** SQLite → PostgreSQL, console → e-mail real, memória →
-   Redis são substituições localizadas, não reescritas.
+3. **Trocas previsíveis.** SQLite → PostgreSQL, console → e-mail real, SQLite
+   rate-limit → Redis são substituições localizadas, não reescritas.
 
 ## 2. Estrutura de pastas
 
@@ -41,35 +44,52 @@ Três princípios guiam a estrutura:
 server/src/
 ├─ config/env.ts          # schema Zod do ambiente → AppConfig imutável
 ├─ db/
-│  ├─ schema.ts           # DDL única (user_version = 1)
-│  └─ database.ts         # abertura, helpers execute/getRow/all, transação
+│  ├─ database.ts         # abertura, helpers, transação, backup
+│  ├─ migrator.ts         # runner versionado + checksum SHA-256
+│  └─ migrations/         # 001 baseline, 002 AI core
 ├─ lib/
 │  ├─ crypto.ts           # HMAC, sha256, tokens, comparação constante
-│  ├─ mailer.ts           # interface Mailer + ConsoleMailer
+│  ├─ mailer.ts           # interface Mailer + ConsoleMailer + SMTP
 │  ├─ errors.ts           # AppError (status + código estável)
 │  ├─ audit.ts            # eventos de auditoria
+│  ├─ rate-limit-store.ts # store SQLite para múltiplos processos
 │  └─ logger.ts           # log estruturado JSON
 ├─ middleware/
 │  ├─ request-id.ts       # x-request-id para correlação
 │  ├─ auth.ts             # resolveSession, requireAuth, requireSuperAdmin
 │  ├─ csrf.ts             # double-submit
 │  ├─ origin.ts           # valida Origin em métodos de escrita
-│  ├─ rate-limit.ts       # limitadores global/login/verify
+│  ├─ rate-limit.ts       # limitadores global/login/verify/ai/proposal
 │  ├─ validate.ts         # Zod para body/params
 │  └─ error-handler.ts    # resposta uniforme, sem stack trace
-└─ modules/
-   ├─ auth/               # request-code, verify-code, me, logout
-   ├─ users/              # perfil + regras de SUPER_ADMIN
-   ├─ projects/           # CRUD isolado por dono
-   └─ admin/              # leitura de usuários (SUPER_ADMIN)
+├─ modules/
+│  ├─ auth/               # request-code, verify-code, me, logout
+│  ├─ users/              # perfil + regras de SUPER_ADMIN
+│  ├─ projects/           # CRUD isolado por dono
+│  └─ admin/              # leitura de usuários (SUPER_ADMIN)
+└─ ai/
+   ├─ engine.ts           # orquestrador, abort, redaction de saída
+   ├─ providers/          # mock, ollama, openai-compatible
+   ├─ context.ts          # Smart Context
+   ├─ memory.ts           # histórico com orçamento
+   ├─ proposals.ts        # validação/hash/aprovação/aplicação
+   ├─ files.ts            # workspace virtual + revisões
+   ├─ policy.ts           # matriz de autoridade
+   ├─ security.ts         # injection, redaction, sanitização
+   ├─ usage.ts            # tokens, custo, orçamento
+   ├─ audit.ts            # eventos e operações append-only
+   ├─ settings.ts         # parada de emergência
+   ├─ tools.ts            # ferramentas somente-leitura
+   └─ *-routes.ts         # usuário, arquivos, admin
 ```
 
 ```
 client/src/
-├─ components/   AppShell, Sidebar, Topbar, ProfileMenu, modais, cards
+├─ components/   AppShell, Sidebar, ChatPanel, ProposalReview,
+│                FileWorkspace, ProposalsPanel, AdminAiPanel, modais
 ├─ context/      AuthContext, ProjectsContext, ThemeContext, ToastContext
-├─ lib/          api.ts (fetch + CSRF + ApiError), format.ts
-├─ pages/        Login, Home, Projects, Project, Settings, NotFound
+├─ lib/          api.ts (fetch + CSRF + ApiError), diff.ts, format.ts
+├─ pages/        Login, Home, Projects, Project, Chat, Settings, NotFound
 ├─ styles/       base (tokens/temas), components, layout, pages
 └─ types/        contratos espelhando a API
 ```
@@ -123,26 +143,45 @@ O middleware `resolveSession` roda por requisição nas rotas protegidas e atual
 `last_used_at`. Sessões expiradas são removidas no boot (`cleanupExpiredRecords`)
 e deixam de ser aceitas imediatamente pela checagem de data.
 
-## 5. Modelo de dados
+## 5. Migrações
+
+- Arquivos numerados em `db/migrations/`, aplicados em ordem.
+- Histórico em `schema_migrations` com nome e checksum SHA-256; um arquivo
+  alterado depois de aplicado falha no boot em vez de reaplicar silenciosamente.
+- `001` é o baseline do Passo 1 e é aceito em bancos que já tinham
+  `user_version = 1` (não recria tabelas).
+- `002` adiciona o núcleo de IA e triggers de auditoria append-only.
+- Antes de uma migração destrutiva, o runner cria backup com `VACUUM INTO`.
+- `PRAGMA foreign_keys = ON` e transação por migração.
+
+## 6. Modelo de dados
 
 ```
 users ──1:N── sessions
   │
-  └────1:N── projects
+  └────1:N── projects ──1:N── project_files ──1:N── project_file_revisions
+                  │
+                  └────1:N── ai_conversations ──1:N── ai_messages
 
-login_codes   (independente; chave lógica = email)
-audit_events  (independente; user_id/email opcionais)
+ai_proposals      (usuário + projeto + conversa)
+ai_usage          (tokens por requisição)
+ai_operations     (chamadas em andamento/histórico)
+ai_audit_events   (append-only)
+app_settings      (estado da IA, incluindo parada de emergência)
+schema_migrations (histórico de migrações)
+login_codes       (independente; chave lógica = email)
+audit_events      (independente; user_id/email opcionais)
 ```
 
 - `users.role` tem `CHECK (role IN ('USER','SUPER_ADMIN'))`.
-- `projects` tem FK com `ON DELETE CASCADE` e índice `(user_id, updated_at DESC)`
-  para listagem ordenada.
+- `projects` tem FK com `ON DELETE CASCADE` e índice `(user_id, updated_at DESC)`.
+- Conversas e propostas guardam `project_id`/`user_id` e são sempre filtradas por
+  dono; apagar um projeto remove conversas, arquivos e propostas em cascata.
+- `ai_audit_events` tem triggers que rejeitam `UPDATE` e `DELETE`.
 - Timestamps em ISO-8601 UTC (`strftime('%Y-%m-%dT%H:%M:%fZ','now')`), o que
   mantém ordenação lexicográfica correta.
-- `PRAGMA user_version = 1` marca a versão do schema; migrações numeradas são
-  pré-requisito antes de alterar tabelas existentes.
 
-## 6. Contratos e erros
+## 7. Contratos e erros
 
 Toda resposta de erro segue o mesmo envelope:
 
@@ -161,9 +200,10 @@ Toda resposta de erro segue o mesmo envelope:
 - Erros inesperados viram `500 INTERNAL_ERROR` sem stack trace; o detalhe fica no
   log correlacionado pelo `requestId`.
 - Validação: `validateBody`/`validateParams` com Zod; schemas usam `.strict()`
-  quando campos extras devem ser rejeitados (ex.: `role` em `/users/me`).
+  quando campos extras devem ser rejeitados (ex.: `role` em `/users/me` e campos
+  desconhecidos em propostas de IA).
 
-## 7. Frontend
+## 8. Frontend
 
 **Providers** (ordem importa):
 
@@ -187,28 +227,43 @@ de marca), componentes reutilizáveis em `components.css`, layout responsivo em
 `layout.css` (sidebar vira off-canvas abaixo de 900 px) e composição de páginas
 em `pages.css`.
 
-## 8. Onde o Passo 2 encaixa
+**Superfícies do Passo 2:**
 
-A arquitetura reserva pontos de extensão explícitos:
+- `/chat` — histórico de conversas + painel de chat geral.
+- `/projects/:id` — workspace com abas **Xpandz AI**, **Arquivos** e **Propostas**.
+- `/settings` — painel do proprietário com status da IA, parada de emergência,
+  operações e auditoria.
 
-| Necessidade do Passo 2 | Ponto de extensão já existente |
-|---|---|
-| Chat/streaming | `pages/HomePage.tsx` (área do copiloto) + futura rota `/api/ai` |
-| Execução longa | services isolados; introduzir fila (ex.: worker) sem tocar em rotas |
-| Contexto por projeto | `projects.id` já é a fronteira natural de escopo |
-| Custos de token | `audit_events` + novo domínio `usage` |
-| Novo provedor de e-mail | implementar `Mailer` e injetar em `index.ts` |
-| Múltiplas instâncias | trocar rate limit em memória por store compartilhado |
-| PostgreSQL | substituir `db/database.ts` e migrar DDL versionada |
+## 9. Camadas de IA
 
-## 9. Limitações conscientes do Passo 1
+O motor é isolado em `server/src/ai/` e integrado via `AppDependencies.ai`, o que
+permite injetar um provedor falso nos testes sem tocar em rede.
 
-- **Instância única.** Rate limit e sessões vivem no processo/SQLite.
-- **Sem migrações.** Schema único; alterações exigem versionamento.
-- **Sem e-mail real.** `ConsoleMailer` + bloqueio de boot em produção.
+```
+rota → Zod/CSRF/auth → AiEngine
+                         ├─ policy (papel)
+                         ├─ settings (emergência)
+                         ├─ context (arquivos do projeto)
+                         ├─ memory (histórico)
+                         ├─ usage (orçamento)
+                         ├─ provider (modelo)
+                         └─ security → proposals → audit
+```
+
+Detalhes de fluxo, provedores, Smart Context, formato de proposta, hashes e
+limites: [`AI_ARCHITECTURE.md`](./AI_ARCHITECTURE.md).
+Modelo de ameaças e riscos residuais: [`AI_SAFETY.md`](./AI_SAFETY.md).
+
+## 10. Limitações conscientes
+
+- **Instância única.** Rate limit e parada de emergência são compartilhados entre
+  processos no mesmo arquivo SQLite, não entre hosts distintos.
+- **Sem execução de código.** Não há sandbox; a IA não roda comandos nem testes.
+- **Sem streaming.** Resposta única por mensagem.
+- **Sem e-mail real por padrão.** Console em dev; SMTP obrigatório em produção.
 - **Sem deploy.** Falta escolher hospedagem e provedor de e-mail gratuitos.
 - **Sem RBAC além de USER/SUPER_ADMIN.** Colaboração exigirá autorização por
   recurso, não apenas por papel.
 
-Essas limitações estão registradas como pendências em `PROJECT_STATUS.md` e
-como decisões em `docs/DECISIONS.md`.
+Essas limitações estão registradas como pendências em `PROJECT_STATUS.md` e como
+decisões em `docs/DECISIONS.md`.

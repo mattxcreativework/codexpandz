@@ -159,9 +159,16 @@ Comandos úteis:
 
 ## 7. Próximo passo de estudo
 
-Depois do Passo 1, a evolução natural é:
+Com os Passos 1 e 2 entregues, a evolução natural é:
 
-- Substituir o `ConsoleMailer` por um provedor de e-mail real (SMTP/API).
-- Criar o motor de IA com fila/streaming e orçamento de tokens.
+- Estudar **sandbox de execução** (processo, filesystem efêmero, limites de
+  recurso, rede bloqueada) antes de qualquer execução de código.
+- Implementar **streaming** de tokens com cancelamento e os mesmos orçamentos.
 - Estudar autorização por recurso (RBAC/ABAC) antes de times/colaboração.
-- Introduzir migrações versionadas quando o schema começar a mudar.
+- Política de retenção para conversas e auditoria.
+- Store compartilhado (Redis) para rate limit e emergência em múltiplos hosts.
+- Deploy com HTTPS, SMTP real e backup do banco.
+
+Leituras recomendadas no código: `server/src/ai/engine.ts` (orquestração),
+`server/src/ai/proposals.ts` (hash/aprovação), `server/src/ai/context.ts`
+(Smart Context) e `server/src/ai/policy.ts` (autoridade estática).
